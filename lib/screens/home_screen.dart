@@ -547,7 +547,7 @@ class _ExpenseItemTile extends StatelessWidget {
                   if (expectedPrice != null) ...[
                     const SizedBox(height: 6),
                     Text(
-                      'Expected/piece ${formatRupees(expectedPrice)}'
+                      'Current price/piece ${formatRupees(finalPrice/item.quantity)}'
                       '${previousPrice == null ? '' : ' · Previous/piece ${formatRupees(previousPrice)}'}',
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
@@ -557,7 +557,7 @@ class _ExpenseItemTile extends StatelessWidget {
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
                     Text(
-                      'Difference ${_formatDifference(finalPrice - expectedTotal)} vs expected'
+                      'Saved ${_formatDifference(expectedTotal - finalPrice)}'
                       '${previousTotal == null ? '' : ' · ${_formatDifference(finalPrice - previousTotal)} vs previous'}',
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
