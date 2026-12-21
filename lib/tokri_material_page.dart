@@ -152,7 +152,7 @@ class _CreateListScreenState extends State<CreateListScreen> {
                             'Qty: ${formatQuantity(item.quantity, item.unit)}',
                             if (item.description.isNotEmpty) item.description,
                             if (item.expectedPrice != null)
-                              'Expected: ${formatRupees(item.expectedPrice!)}',
+                              'Expected/piece: ${formatRupees(item.expectedPrice!)}',
                           ].join(' · '),
                         ),
                         trailing: IconButton(
@@ -238,6 +238,8 @@ class _AddItemSheetState extends State<_AddItemSheet> {
   String? _nameError;
   String? _quantityError;
   String? _priceError;
+  double? _previousPrice;
+  String? _selectedSuggestionName;
 
   @override
   void dispose() {
@@ -264,6 +266,8 @@ class _AddItemSheetState extends State<_AddItemSheet> {
       );
       _unit = normalizeQuantityUnit(suggestion.unit);
       _expectedPriceController.text = suggestion.previousPrice.toString();
+      _previousPrice = suggestion.previousPrice;
+      _selectedSuggestionName = suggestion.name;
     });
   }
 
@@ -271,9 +275,8 @@ class _AddItemSheetState extends State<_AddItemSheet> {
     final name = _nameController.text.trim();
     final quantity = double.tryParse(_quantityController.text.trim());
     final expectedPriceText = _expectedPriceController.text.trim();
-    final expectedPrice = expectedPriceText.isEmpty
-        ? null
-        : double.tryParse(expectedPriceText);
+    final expectedPrice =
+        expectedPriceText.isEmpty ? null : double.tryParse(expectedPriceText);
     if (name.isEmpty) {
       setState(() => _nameError = 'Enter an item name');
       return;
@@ -296,6 +299,7 @@ class _AddItemSheetState extends State<_AddItemSheet> {
         quantity: quantity,
         unit: _unit,
         expectedPrice: expectedPrice,
+        previousPrice: _previousPrice,
       ),
     );
   }
@@ -335,9 +339,18 @@ class _AddItemSheetState extends State<_AddItemSheet> {
                         errorText: _nameError,
                         border: const OutlineInputBorder(),
                       ),
-                      onChanged: (_) {
-                        if (_nameError != null) {
-                          setState(() => _nameError = null);
+                      onChanged: (value) {
+                        final suggestionChanged = _selectedSuggestionName !=
+                                null &&
+                            value.trim() != _selectedSuggestionName;
+                        if (_nameError != null || suggestionChanged) {
+                          setState(() {
+                            _nameError = null;
+                            if (suggestionChanged) {
+                              _previousPrice = null;
+                              _selectedSuggestionName = null;
+                            }
+                          });
                         }
                       },
                     ),
@@ -429,7 +442,7 @@ class _AddItemSheetState extends State<_AddItemSheet> {
                       keyboardType:
                           const TextInputType.numberWithOptions(decimal: true),
                       decoration: InputDecoration(
-                        labelText: 'Expected price',
+                        labelText: 'Expected price per piece',
                         prefixText: '₹ ',
                         errorText: _priceError,
                         border: const OutlineInputBorder(),

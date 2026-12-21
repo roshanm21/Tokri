@@ -53,17 +53,19 @@ class ListItemAdapter extends TypeAdapter<ListItem> {
     final legacyQuantity = _parseLegacyQuantity(fields[4] as String?);
     final storedQuantity = fields[8];
     final storedExpectedPrice = fields[10];
+    final storedPreviousPrice = fields[11];
     return ListItem(
       id: fields[0] as String,
       listId: fields[1] as String,
       name: fields[2] as String,
       description: fields[3] as String,
-      quantity: storedQuantity is num
-          ? storedQuantity.toDouble()
-          : legacyQuantity.$1,
+      quantity:
+          storedQuantity is num ? storedQuantity.toDouble() : legacyQuantity.$1,
       unit: fields[9] as String? ?? legacyQuantity.$2,
       expectedPrice:
           storedExpectedPrice is num ? storedExpectedPrice.toDouble() : null,
+      previousPrice:
+          storedPreviousPrice is num ? storedPreviousPrice.toDouble() : null,
       price: fields[5] as double?,
       status: ItemStatus.values[fields[6] as int],
       boughtAt: fields[7] as DateTime?,
@@ -73,7 +75,7 @@ class ListItemAdapter extends TypeAdapter<ListItem> {
   @override
   void write(BinaryWriter writer, ListItem obj) {
     writer
-      ..writeByte(11)
+      ..writeByte(12)
       ..writeByte(0)
       ..write(obj.id)
       ..writeByte(1)
@@ -95,7 +97,9 @@ class ListItemAdapter extends TypeAdapter<ListItem> {
       ..writeByte(9)
       ..write(obj.unit)
       ..writeByte(10)
-      ..write(obj.expectedPrice);
+      ..write(obj.expectedPrice)
+      ..writeByte(11)
+      ..write(obj.previousPrice);
   }
 
   (double, String) _parseLegacyQuantity(String? value) {

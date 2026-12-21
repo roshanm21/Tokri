@@ -57,7 +57,7 @@ class ShoppingScreen extends StatelessWidget {
                     ),
                     if (pendingItems.isEmpty) ...[
                       const SizedBox(height: 16),
-                      _AllDoneBanner(),
+                      const _AllDoneBanner(),
                     ],
                     if (pendingItems.isNotEmpty) ...[
                       const SizedBox(height: 12),
@@ -143,7 +143,7 @@ class ShoppingScreen extends StatelessWidget {
                                           Text(item.description),
                                         if (item.expectedPrice != null)
                                           Text(
-                                            'Expected: ${formatRupees(item.expectedPrice!)}',
+                                            'Expected/piece: ${formatRupees(item.expectedPrice!)}',
                                           ),
                                       ],
                                     ),
@@ -151,8 +151,7 @@ class ShoppingScreen extends StatelessWidget {
                                   IconButton(
                                     key: Key('mark-bought-${item.id}'),
                                     tooltip: 'Mark as brought',
-                                    onPressed: () =>
-                                        _enterPrice(context, item),
+                                    onPressed: () => _enterPrice(context, item),
                                     icon: const Icon(
                                       Icons.check_circle_outline,
                                     ),
@@ -188,7 +187,7 @@ class _PendingItemCard extends StatelessWidget {
       'Qty: ${formatQuantity(item.quantity, item.unit)}',
       if (item.description.isNotEmpty) item.description,
       if (item.expectedPrice != null)
-        'Expected: ${formatRupees(item.expectedPrice!)}',
+        'Expected/piece: ${formatRupees(item.expectedPrice!)}',
     ].join(' · ');
 
     return Card(
@@ -251,15 +250,20 @@ class _PurchaseDialog extends StatefulWidget {
 }
 
 class _PurchaseDialogState extends State<_PurchaseDialog> {
-  late final TextEditingController _quantityController =
-      TextEditingController(text: formatQuantity(widget.item.quantity, 'count'));
+  late final TextEditingController _quantityController = TextEditingController(
+      text: formatQuantity(widget.item.quantity, 'count'));
   late final TextEditingController _expectedPriceController =
       TextEditingController(
-        text: widget.item.expectedPrice?.toString() ?? '',
-      );
+    text: widget.item.expectedPrice?.toString() ?? '',
+  );
   late final TextEditingController _finalPriceController =
-      TextEditingController(text: widget.item.expectedPrice?.toString() ?? '');
+  TextEditingController(
+    text: widget.item.expectedPrice == null
+        ? ''
+        : (widget.item.expectedPrice! * widget.item.quantity).toString(),
+  );
   late String _unit = widget.item.unit;
+  bool _finalPriceEdited = false;
   String? _quantityError;
   String? _expectedPriceError;
   String? _finalPriceError;
@@ -279,22 +283,20 @@ class _PurchaseDialogState extends State<_PurchaseDialog> {
         expectedText.isEmpty ? null : double.tryParse(expectedText);
     final finalPrice = double.tryParse(_finalPriceController.text.trim());
 
-    final quantityError = quantity == null ||
-            !quantity.isFinite ||
-            quantity <= 0
-        ? 'Enter a quantity greater than zero'
-        : null;
+    final quantityError =
+        quantity == null || !quantity.isFinite || quantity <= 0
+            ? 'Enter a quantity greater than zero'
+            : null;
     final expectedPriceError = expectedText.isNotEmpty &&
             (expectedPrice == null ||
                 !expectedPrice.isFinite ||
                 expectedPrice < 0)
         ? 'Enter a valid expected price'
         : null;
-    final finalPriceError = finalPrice == null ||
-            !finalPrice.isFinite ||
-            finalPrice < 0
-        ? 'Enter the final price'
-        : null;
+    final finalPriceError =
+        finalPrice == null || !finalPrice.isFinite || finalPrice < 0
+            ? 'Enter the final price'
+            : null;
     if (quantityError != null ||
         expectedPriceError != null ||
         finalPriceError != null) {
@@ -313,6 +315,23 @@ class _PurchaseDialogState extends State<_PurchaseDialog> {
         finalPrice: finalPrice!,
       ),
     );
+  }
+
+  void _updateCalculatedFinalPrice() {
+    if (_finalPriceEdited) return;
+    final quantity = double.tryParse(_quantityController.text.trim());
+    final expectedPrice =
+        double.tryParse(_expectedPriceController.text.trim());
+    if (quantity == null ||
+        !quantity.isFinite ||
+        quantity <= 0 ||
+        expectedPrice == null ||
+        !expectedPrice.isFinite ||
+        expectedPrice < 0) {
+      _finalPriceController.clear();
+      return;
+    }
+    _finalPriceController.text = (quantity * expectedPrice).toString();
   }
 
   @override
@@ -340,6 +359,7 @@ class _PurchaseDialogState extends State<_PurchaseDialog> {
                     if (_quantityError != null) {
                       setState(() => _quantityError = null);
                     }
+                    _updateCalculatedFinalPrice();
                   },
                 ),
               ),
@@ -368,7 +388,7 @@ class _PurchaseDialogState extends State<_PurchaseDialog> {
             controller: _expectedPriceController,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             decoration: InputDecoration(
-              labelText: 'Expected price',
+              labelText: 'Expected price per piece',
               prefixText: '₹ ',
               errorText: _expectedPriceError,
             ),
@@ -376,8 +396,24 @@ class _PurchaseDialogState extends State<_PurchaseDialog> {
               if (_expectedPriceError != null) {
                 setState(() => _expectedPriceError = null);
               }
+              _updateCalculatedFinalPrice();
             },
           ),
+          if (double.tryParse(_quantityController.text.trim()) != null &&
+              double.tryParse(_expectedPriceController.text.trim()) != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  'Expected total: ${formatRupees(
+                    double.parse(_quantityController.text.trim()) *
+                        double.parse(_expectedPriceController.text.trim()),
+                  )}',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ),
+            ),
           const SizedBox(height: 12),
           TextField(
             key: const Key('shopping-final-price-input'),
@@ -385,11 +421,12 @@ class _PurchaseDialogState extends State<_PurchaseDialog> {
             autofocus: true,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             decoration: InputDecoration(
-              labelText: 'Final price',
+              labelText: 'Final total price',
               prefixText: '₹ ',
               errorText: _finalPriceError,
             ),
             onChanged: (_) {
+              _finalPriceEdited = true;
               if (_finalPriceError != null) {
                 setState(() => _finalPriceError = null);
               }

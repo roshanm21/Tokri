@@ -6,6 +6,7 @@ import '../widgets/active_list_card.dart';
 import '../widgets/completed_list_tile.dart';
 import '../widgets/empty_home.dart';
 import '../widgets/today_card.dart';
+import '../widgets/tiny_pie_chart.dart';
 import '../data/models/list_item.dart';
 import 'shopping_screen.dart';
 import 'summary_screen.dart';
@@ -15,13 +16,11 @@ class HomeScreen extends StatefulWidget {
   const HomeScreen({
     super.key,
     required this.repository,
-    required this.isDarkMode,
-    required this.onDarkModeChanged,
+    required this.darkModeNotifier,
   });
 
   final ListRepository repository;
-  final bool isDarkMode;
-  final ValueChanged<bool> onDarkModeChanged;
+  final ValueNotifier<bool> darkModeNotifier;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -79,13 +78,11 @@ class _HomeScreenState extends State<HomeScreen>
         children: [
           _HomeTab(
             repository: widget.repository,
-            isDarkMode: widget.isDarkMode,
-            onDarkModeChanged: widget.onDarkModeChanged,
+            darkModeNotifier: widget.darkModeNotifier,
           ),
           _ExpensesTab(repository: widget.repository),
           _AccountTab(
-            isDarkMode: widget.isDarkMode,
-            onDarkModeChanged: widget.onDarkModeChanged,
+            darkModeNotifier: widget.darkModeNotifier,
           ),
         ],
       ),
@@ -206,13 +203,11 @@ class _HomeScreenState extends State<HomeScreen>
 class _HomeTab extends StatelessWidget {
   const _HomeTab({
     required this.repository,
-    required this.isDarkMode,
-    required this.onDarkModeChanged,
+    required this.darkModeNotifier,
   });
 
   final ListRepository repository;
-  final bool isDarkMode;
-  final ValueChanged<bool> onDarkModeChanged;
+  final ValueNotifier<bool> darkModeNotifier;
 
   Future<void> _openCreateList(BuildContext context) {
     return Navigator.of(context).push<void>(
@@ -224,8 +219,7 @@ class _HomeTab extends StatelessWidget {
               MaterialPageRoute<void>(
                 builder: (_) => HomeScreen(
                   repository: repository,
-                  isDarkMode: isDarkMode,
-                  onDarkModeChanged: onDarkModeChanged,
+                  darkModeNotifier: darkModeNotifier,
                 ),
               ),
               (route) => false,
@@ -281,7 +275,7 @@ class _HomeTab extends StatelessWidget {
               TodayCard(date: DateTime.now(), spent: repository.spentToday),
               if (activeLists.isNotEmpty) ...[
                 const SizedBox(height: 24),
-                _SectionHeading(title: 'ACTIVE LISTS'),
+                const _SectionHeading(title: 'ACTIVE LISTS'),
                 const SizedBox(height: 10),
                 for (final summary in activeLists) ...[
                   ActiveListCard(
@@ -305,7 +299,7 @@ class _HomeTab extends StatelessWidget {
               ],
               if (completedLists.isNotEmpty) ...[
                 const SizedBox(height: 18),
-                _SectionHeading(title: 'COMPLETED'),
+                const _SectionHeading(title: 'COMPLETED'),
                 const SizedBox(height: 10),
                 for (final summary in completedLists) ...[
                   CompletedListTile(
@@ -445,9 +439,6 @@ class _ExpensesTab extends StatelessWidget {
               (a, b) => (b.boughtAt ?? DateTime(0))
                   .compareTo(a.boughtAt ?? DateTime(0)),
             );
-          if (boughtItems.isEmpty) {
-            return const Center(child: Text('No purchases yet'));
-          }
 
           return ListView(
             padding: const EdgeInsets.all(16),
@@ -458,17 +449,29 @@ class _ExpensesTab extends StatelessWidget {
                 ),
                 child: Padding(
                   padding: const EdgeInsets.all(16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                  child: Row(
                     children: [
-                      Text(
-                        'Spent today',
-                        style: Theme.of(context).textTheme.titleMedium,
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Spent today',
+                              style: Theme.of(context).textTheme.titleMedium,
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              formatRupees(repository.spentToday),
+                              style: Theme.of(context).textTheme.headlineSmall,
+                            ),
+                          ],
+                        ),
                       ),
-                      const SizedBox(height: 6),
-                      Text(
-                        formatRupees(repository.spentToday),
-                        style: Theme.of(context).textTheme.headlineSmall,
+                      const SizedBox(width: 12),
+                      TinyPieChart(
+                        values: repository.boughtItemsToday
+                            .map((item) => item.price ?? 0)
+                            .toList(),
                       ),
                     ],
                   ),
@@ -480,20 +483,18 @@ class _ExpensesTab extends StatelessWidget {
                 style: Theme.of(context).textTheme.labelLarge,
               ),
               const SizedBox(height: 8),
-              for (final item in boughtItems)
-                Card(
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16),
+              if (boughtItems.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 8),
+                  child: Text('No purchases yet'),
+                )
+              else
+                for (final item in boughtItems)
+                  _ExpenseItemTile(
+                    item: item,
+                    listName: repository.listById(item.listId)?.name ??
+                        'Shopping list',
                   ),
-                  child: ListTile(
-                    leading: const Icon(Icons.shopping_bag_outlined),
-                    title: Text(item.name),
-                    subtitle: Text(
-                      repository.listById(item.listId)?.name ?? 'Shopping list',
-                    ),
-                    trailing: Text(formatRupees(item.price ?? 0)),
-                  ),
-                ),
             ],
           );
         },
@@ -502,14 +503,91 @@ class _ExpensesTab extends StatelessWidget {
   }
 }
 
-class _AccountTab extends StatelessWidget {
-  const _AccountTab({
-    required this.isDarkMode,
-    required this.onDarkModeChanged,
+class _ExpenseItemTile extends StatelessWidget {
+  const _ExpenseItemTile({
+    required this.item,
+    required this.listName,
   });
 
-  final bool isDarkMode;
-  final ValueChanged<bool> onDarkModeChanged;
+  final ListItem item;
+  final String listName;
+
+  @override
+  Widget build(BuildContext context) {
+    final finalPrice = item.price ?? 0;
+    final expectedPrice = item.expectedPrice;
+    final previousPrice = item.previousPrice;
+    final expectedTotal =
+        expectedPrice == null ? null : expectedPrice * item.quantity;
+    final previousTotal =
+        previousPrice == null ? null : previousPrice * item.quantity;
+
+    return Card(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Icon(Icons.shopping_bag_outlined),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    item.name,
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    listName,
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                  if (expectedPrice != null) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      'Expected/piece ${formatRupees(expectedPrice)}'
+                      '${previousPrice == null ? '' : ' · Previous/piece ${formatRupees(previousPrice)}'}',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                    Text(
+                      'Expected total ${formatRupees(expectedTotal!)}'
+                      '${previousTotal == null ? '' : ' · Previous total ${formatRupees(previousTotal)}'}',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                    Text(
+                      'Difference ${_formatDifference(finalPrice - expectedTotal)} vs expected'
+                      '${previousTotal == null ? '' : ' · ${_formatDifference(finalPrice - previousTotal)} vs previous'}',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            Text(
+              formatRupees(finalPrice),
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+String _formatDifference(double difference) {
+  final sign = difference < 0 ? '-' : '+';
+  return '$sign${formatRupees(difference.abs())}';
+}
+
+class _AccountTab extends StatelessWidget {
+  const _AccountTab({
+    required this.darkModeNotifier,
+  });
+
+  final ValueNotifier<bool> darkModeNotifier;
 
   @override
   Widget build(BuildContext context) {
@@ -522,12 +600,15 @@ class _AccountTab extends StatelessWidget {
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(16),
             ),
-            child: SwitchListTile(
-              key: const Key('dark-mode-switch'),
-              secondary: const Icon(Icons.dark_mode_outlined),
-              title: const Text('Dark mode'),
-              value: isDarkMode,
-              onChanged: onDarkModeChanged,
+            child: ValueListenableBuilder<bool>(
+              valueListenable: darkModeNotifier,
+              builder: (context, isDarkMode, _) => SwitchListTile(
+                key: const Key('dark-mode-switch'),
+                secondary: const Icon(Icons.dark_mode_outlined),
+                title: const Text('Dark mode'),
+                value: isDarkMode,
+                onChanged: (value) => darkModeNotifier.value = value,
+              ),
             ),
           ),
         ],

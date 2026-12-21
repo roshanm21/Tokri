@@ -10,6 +10,7 @@ class ListItem {
     this.quantity = 1,
     this.unit = 'count',
     this.expectedPrice,
+    this.previousPrice,
     this.price,
     this.boughtAt,
   });
@@ -21,6 +22,7 @@ class ListItem {
   final double quantity;
   final String unit;
   final double? expectedPrice;
+  final double? previousPrice;
   final double? price;
   final ItemStatus status;
   final DateTime? boughtAt;
@@ -31,11 +33,13 @@ class ListItem {
     double? quantity,
     String? unit,
     double? expectedPrice,
+    double? previousPrice,
     double? price,
     ItemStatus? status,
     DateTime? boughtAt,
     bool clearBoughtAt = false,
     bool clearExpectedPrice = false,
+    bool clearPreviousPrice = false,
   }) {
     return ListItem(
       id: id,
@@ -46,6 +50,8 @@ class ListItem {
       unit: unit ?? this.unit,
       expectedPrice:
           clearExpectedPrice ? null : expectedPrice ?? this.expectedPrice,
+      previousPrice:
+          clearPreviousPrice ? null : previousPrice ?? this.previousPrice,
       price: price ?? this.price,
       status: status ?? this.status,
       boughtAt: clearBoughtAt ? null : boughtAt ?? this.boughtAt,

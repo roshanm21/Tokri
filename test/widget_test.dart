@@ -104,7 +104,8 @@ void main() {
     expect(boughtMilk.unit, 'L');
 
     expect(find.text('Bread'), findsOneWidget);
-    final bread = repository.allItems.singleWhere((item) => item.name == 'Bread');
+    final bread =
+        repository.allItems.singleWhere((item) => item.name == 'Bread');
     final breadDismissible = find.byKey(ValueKey(bread.id));
     expect(
       tester.widget<Dismissible>(breadDismissible).direction,
@@ -193,6 +194,32 @@ void main() {
     await tester.tap(find.text('Discard'));
     await tester.pumpAndSettle();
     expect(find.text('Your tokri is empty'), findsOneWidget);
+  });
+
+  testWidgets('dark mode setting stays in sync and can be toggled off',
+      (tester) async {
+    await tester.pumpWidget(MyApp(repository: repository));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Account'));
+    await tester.pumpAndSettle();
+
+    final switchFinder = find.byKey(const Key('dark-mode-switch'));
+    expect(tester.widget<SwitchListTile>(switchFinder).value, isFalse);
+    await tester.tap(switchFinder);
+    await tester.pumpAndSettle();
+    expect(tester.widget<SwitchListTile>(switchFinder).value, isTrue);
+    expect(
+      tester.widget<MaterialApp>(find.byType(MaterialApp)).themeMode,
+      ThemeMode.dark,
+    );
+
+    await tester.tap(switchFinder);
+    await tester.pumpAndSettle();
+    expect(tester.widget<SwitchListTile>(switchFinder).value, isFalse);
+    expect(
+      tester.widget<MaterialApp>(find.byType(MaterialApp)).themeMode,
+      ThemeMode.light,
+    );
   });
 }
 

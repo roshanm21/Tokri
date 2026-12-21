@@ -13,6 +13,7 @@ class NewListItem {
     this.quantity = 1,
     this.unit = 'count',
     this.expectedPrice,
+    this.previousPrice,
   });
 
   final String name;
@@ -20,6 +21,7 @@ class NewListItem {
   final double quantity;
   final String unit;
   final double? expectedPrice;
+  final double? previousPrice;
 }
 
 class BroughtItemSuggestion {
@@ -89,6 +91,18 @@ class ListRepository extends ChangeNotifier {
 
   List<ListItem> get allItems => _itemsBox.values.toList();
 
+  List<ListItem> get boughtItemsToday {
+    final now = DateTime.now();
+    return _itemsBox.values
+        .where(
+          (item) =>
+              item.status == ItemStatus.bought &&
+              item.boughtAt != null &&
+              _isSameDay(item.boughtAt!.toLocal(), now),
+        )
+        .toList();
+  }
+
   List<BroughtItemSuggestion> suggestionsForName(String query) {
     final normalizedQuery = query.trim().toLowerCase();
     if (normalizedQuery.length < 3) return const [];
@@ -98,12 +112,13 @@ class ListRepository extends ChangeNotifier {
           (item) =>
               item.status == ItemStatus.bought &&
               item.price != null &&
-              item.name.toLowerCase().startsWith(normalizedQuery),
+              item.name.toLowerCase().startsWith(normalizedQuery) &&
+              item.name.toLowerCase() != normalizedQuery,
         )
         .toList()
       ..sort(
-        (a, b) => (b.boughtAt ?? DateTime(0))
-            .compareTo(a.boughtAt ?? DateTime(0)),
+        (a, b) =>
+            (b.boughtAt ?? DateTime(0)).compareTo(a.boughtAt ?? DateTime(0)),
       );
     final seenNames = <String>{};
     return boughtItems
@@ -113,7 +128,7 @@ class ListRepository extends ChangeNotifier {
             name: item.name,
             quantity: item.quantity,
             unit: item.unit,
-            previousPrice: item.price!,
+            previousPrice: item.price! / item.quantity,
           ),
         )
         .toList();
@@ -176,6 +191,14 @@ class ListRepository extends ChangeNotifier {
           'Expected price must be non-negative.',
         );
       }
+      if (item.previousPrice != null &&
+          (!item.previousPrice!.isFinite || item.previousPrice! < 0)) {
+        throw ArgumentError.value(
+          item.previousPrice,
+          'previousPrice',
+          'Previous price must be non-negative.',
+        );
+      }
     }
 
     final now = DateTime.now();
@@ -197,6 +220,7 @@ class ListRepository extends ChangeNotifier {
         quantity: item.quantity,
         unit: item.unit,
         expectedPrice: item.expectedPrice,
+        previousPrice: item.previousPrice,
         status: ItemStatus.pending,
       );
     }
