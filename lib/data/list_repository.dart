@@ -10,12 +10,30 @@ class NewListItem {
   const NewListItem({
     required this.name,
     this.description = '',
-    this.quantity = '1',
+    this.quantity = 1,
+    this.unit = 'count',
+    this.expectedPrice,
   });
 
   final String name;
   final String description;
-  final String quantity;
+  final double quantity;
+  final String unit;
+  final double? expectedPrice;
+}
+
+class BroughtItemSuggestion {
+  const BroughtItemSuggestion({
+    required this.name,
+    required this.quantity,
+    required this.unit,
+    required this.previousPrice,
+  });
+
+  final String name;
+  final double quantity;
+  final String unit;
+  final double previousPrice;
 }
 
 class ShoppingListSummary {
@@ -71,6 +89,36 @@ class ListRepository extends ChangeNotifier {
 
   List<ListItem> get allItems => _itemsBox.values.toList();
 
+  List<BroughtItemSuggestion> suggestionsForName(String query) {
+    final normalizedQuery = query.trim().toLowerCase();
+    if (normalizedQuery.length < 3) return const [];
+
+    final boughtItems = _itemsBox.values
+        .where(
+          (item) =>
+              item.status == ItemStatus.bought &&
+              item.price != null &&
+              item.name.toLowerCase().startsWith(normalizedQuery),
+        )
+        .toList()
+      ..sort(
+        (a, b) => (b.boughtAt ?? DateTime(0))
+            .compareTo(a.boughtAt ?? DateTime(0)),
+      );
+    final seenNames = <String>{};
+    return boughtItems
+        .where((item) => seenNames.add(item.name.toLowerCase()))
+        .map(
+          (item) => BroughtItemSuggestion(
+            name: item.name,
+            quantity: item.quantity,
+            unit: item.unit,
+            previousPrice: item.price!,
+          ),
+        )
+        .toList();
+  }
+
   List<ShoppingListSummary> get summaries {
     return lists
         .map(
@@ -112,6 +160,23 @@ class ListRepository extends ChangeNotifier {
     if (trimmedName.isEmpty || validItems.isEmpty) {
       throw ArgumentError('A list name and at least one item are required.');
     }
+    for (final item in validItems) {
+      if (!item.quantity.isFinite || item.quantity <= 0) {
+        throw ArgumentError.value(
+          item.quantity,
+          'quantity',
+          'Item quantity must be greater than zero.',
+        );
+      }
+      if (item.expectedPrice != null &&
+          (!item.expectedPrice!.isFinite || item.expectedPrice! < 0)) {
+        throw ArgumentError.value(
+          item.expectedPrice,
+          'expectedPrice',
+          'Expected price must be non-negative.',
+        );
+      }
+    }
 
     final now = DateTime.now();
     final listId = _newId();
@@ -129,7 +194,9 @@ class ListRepository extends ChangeNotifier {
         listId: listId,
         name: item.name.trim(),
         description: item.description.trim(),
-        quantity: item.quantity.trim().isEmpty ? '1' : item.quantity.trim(),
+        quantity: item.quantity,
+        unit: item.unit,
+        expectedPrice: item.expectedPrice,
         status: ItemStatus.pending,
       );
     }
@@ -155,15 +222,41 @@ class ListRepository extends ChangeNotifier {
     await _itemsBox.deleteAll(items.map((item) => item.id));
   }
 
-  Future<void> markItemBought(String id, double price) async {
+  Future<void> markItemBought(
+    String id,
+    double price, {
+    double? expectedPrice,
+    double? quantity,
+    String? unit,
+    bool clearExpectedPrice = false,
+  }) async {
     if (!price.isFinite || price < 0) {
       throw ArgumentError.value(price, 'price', 'Price must be non-negative.');
+    }
+    if (expectedPrice != null &&
+        (!expectedPrice.isFinite || expectedPrice < 0)) {
+      throw ArgumentError.value(
+        expectedPrice,
+        'expectedPrice',
+        'Expected price must be non-negative.',
+      );
+    }
+    if (quantity != null && (!quantity.isFinite || quantity <= 0)) {
+      throw ArgumentError.value(
+        quantity,
+        'quantity',
+        'Item quantity must be greater than zero.',
+      );
     }
     final item = _requirePurchasableItem(id);
     await _itemsBox.put(
       id,
       item.copyWith(
         price: price,
+        expectedPrice: expectedPrice,
+        clearExpectedPrice: clearExpectedPrice,
+        quantity: quantity,
+        unit: unit,
         status: ItemStatus.bought,
         boughtAt: DateTime.now(),
       ),

@@ -50,12 +50,20 @@ class ListItemAdapter extends TypeAdapter<ListItem> {
       fields[reader.readByte()] = reader.read();
     }
 
+    final legacyQuantity = _parseLegacyQuantity(fields[4] as String?);
+    final storedQuantity = fields[8];
+    final storedExpectedPrice = fields[10];
     return ListItem(
       id: fields[0] as String,
       listId: fields[1] as String,
       name: fields[2] as String,
       description: fields[3] as String,
-      quantity: fields[4] as String,
+      quantity: storedQuantity is num
+          ? storedQuantity.toDouble()
+          : legacyQuantity.$1,
+      unit: fields[9] as String? ?? legacyQuantity.$2,
+      expectedPrice:
+          storedExpectedPrice is num ? storedExpectedPrice.toDouble() : null,
       price: fields[5] as double?,
       status: ItemStatus.values[fields[6] as int],
       boughtAt: fields[7] as DateTime?,
@@ -65,7 +73,7 @@ class ListItemAdapter extends TypeAdapter<ListItem> {
   @override
   void write(BinaryWriter writer, ListItem obj) {
     writer
-      ..writeByte(8)
+      ..writeByte(11)
       ..writeByte(0)
       ..write(obj.id)
       ..writeByte(1)
@@ -75,12 +83,45 @@ class ListItemAdapter extends TypeAdapter<ListItem> {
       ..writeByte(3)
       ..write(obj.description)
       ..writeByte(4)
-      ..write(obj.quantity)
+      ..write(_legacyQuantity(obj.quantity, obj.unit))
       ..writeByte(5)
       ..write(obj.price)
       ..writeByte(6)
       ..write(obj.status.index)
       ..writeByte(7)
-      ..write(obj.boughtAt);
+      ..write(obj.boughtAt)
+      ..writeByte(8)
+      ..write(obj.quantity)
+      ..writeByte(9)
+      ..write(obj.unit)
+      ..writeByte(10)
+      ..write(obj.expectedPrice);
+  }
+
+  (double, String) _parseLegacyQuantity(String? value) {
+    final match = RegExp(r'^(\d+(?:[.,]\d+)?)\s*([a-zA-Z]*)$')
+        .firstMatch(value?.trim() ?? '');
+    if (match == null) return (1, 'count');
+
+    final magnitude = double.tryParse(match.group(1)!.replaceAll(',', '.'));
+    if (magnitude == null || !magnitude.isFinite || magnitude <= 0) {
+      return (1, 'count');
+    }
+
+    final rawUnit = match.group(2)?.toLowerCase() ?? '';
+    final unit = switch (rawUnit) {
+      'kg' => 'kg',
+      'g' => 'g',
+      'l' => 'L',
+      _ => rawUnit.isEmpty ? 'count' : rawUnit,
+    };
+    return (magnitude, unit);
+  }
+
+  String _legacyQuantity(double quantity, String unit) {
+    final magnitude = quantity == quantity.roundToDouble()
+        ? quantity.toInt().toString()
+        : quantity.toString();
+    return unit == 'count' ? magnitude : '$magnitude$unit';
   }
 }

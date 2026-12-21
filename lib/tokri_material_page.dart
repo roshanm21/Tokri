@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import 'data/list_repository.dart';
+import 'utils/formatters.dart';
+import 'utils/quantity.dart';
 import 'widgets/dashed_border.dart';
 
 class CreateListScreen extends StatefulWidget {
@@ -71,7 +73,7 @@ class _CreateListScreenState extends State<CreateListScreen> {
         padding: EdgeInsets.only(
           bottom: MediaQuery.viewInsetsOf(sheetContext).bottom,
         ),
-        child: const _AddItemSheet(),
+        child: _AddItemSheet(repository: widget.repository),
       ),
     );
     if (item != null && mounted) {
@@ -147,9 +149,10 @@ class _CreateListScreenState extends State<CreateListScreen> {
                         title: Text(item.name),
                         subtitle: Text(
                           [
-                            if (item.quantity.isNotEmpty)
-                              'Qty: ${item.quantity}',
+                            'Qty: ${formatQuantity(item.quantity, item.unit)}',
                             if (item.description.isNotEmpty) item.description,
+                            if (item.expectedPrice != null)
+                              'Expected: ${formatRupees(item.expectedPrice!)}',
                           ].join(' · '),
                         ),
                         trailing: IconButton(
@@ -216,7 +219,9 @@ class _CreateListScreenState extends State<CreateListScreen> {
 }
 
 class _AddItemSheet extends StatefulWidget {
-  const _AddItemSheet();
+  const _AddItemSheet({required this.repository});
+
+  final ListRepository repository;
 
   @override
   State<_AddItemSheet> createState() => _AddItemSheetState();
@@ -227,33 +232,78 @@ class _AddItemSheetState extends State<_AddItemSheet> {
   final TextEditingController _descriptionController = TextEditingController();
   final TextEditingController _quantityController =
       TextEditingController(text: '1');
+  final TextEditingController _expectedPriceController =
+      TextEditingController();
+  String _unit = 'count';
   String? _nameError;
+  String? _quantityError;
+  String? _priceError;
 
   @override
   void dispose() {
     _nameController.dispose();
     _descriptionController.dispose();
     _quantityController.dispose();
+    _expectedPriceController.dispose();
     super.dispose();
+  }
+
+  BroughtItemSuggestion? get _suggestion {
+    final suggestions = widget.repository.suggestionsForName(
+      _nameController.text,
+    );
+    return suggestions.isEmpty ? null : suggestions.first;
+  }
+
+  void _applySuggestion(BroughtItemSuggestion suggestion) {
+    setState(() {
+      _nameController.text = suggestion.name;
+      _quantityController.text = formatQuantity(
+        suggestion.quantity,
+        'count',
+      );
+      _unit = normalizeQuantityUnit(suggestion.unit);
+      _expectedPriceController.text = suggestion.previousPrice.toString();
+    });
   }
 
   void _addItem() {
     final name = _nameController.text.trim();
+    final quantity = double.tryParse(_quantityController.text.trim());
+    final expectedPriceText = _expectedPriceController.text.trim();
+    final expectedPrice = expectedPriceText.isEmpty
+        ? null
+        : double.tryParse(expectedPriceText);
     if (name.isEmpty) {
       setState(() => _nameError = 'Enter an item name');
+      return;
+    }
+    if (quantity == null || !quantity.isFinite || quantity <= 0) {
+      setState(() => _quantityError = 'Enter a quantity greater than zero');
+      return;
+    }
+    if (expectedPriceText.isNotEmpty &&
+        (expectedPrice == null ||
+            !expectedPrice.isFinite ||
+            expectedPrice < 0)) {
+      setState(() => _priceError = 'Enter a valid expected price');
       return;
     }
     Navigator.of(context).pop(
       NewListItem(
         name: name,
         description: _descriptionController.text,
-        quantity: _quantityController.text,
+        quantity: quantity,
+        unit: _unit,
+        expectedPrice: expectedPrice,
       ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    final suggestion = _suggestion;
+    final colorScheme = Theme.of(context).colorScheme;
     return DraggableScrollableSheet(
       expand: false,
       initialChildSize: 0.72,
@@ -291,6 +341,21 @@ class _AddItemSheetState extends State<_AddItemSheet> {
                         }
                       },
                     ),
+                    if (suggestion != null)
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: TextButton(
+                          key: const Key('previous-item-suggestion'),
+                          onPressed: () => _applySuggestion(suggestion),
+                          style: TextButton.styleFrom(
+                            foregroundColor:
+                                colorScheme.onSurfaceVariant.withOpacity(0.68),
+                          ),
+                          child: Text(
+                            '${suggestion.name} · previous ${formatRupees(suggestion.previousPrice)}',
+                          ),
+                        ),
+                      ),
                     const SizedBox(height: 14),
                     TextField(
                       key: const Key('new-item-description'),
@@ -307,15 +372,73 @@ class _AddItemSheetState extends State<_AddItemSheet> {
                       ),
                     ),
                     const SizedBox(height: 14),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            key: const Key('new-item-quantity'),
+                            controller: _quantityController,
+                            keyboardType: const TextInputType.numberWithOptions(
+                              decimal: true,
+                            ),
+                            decoration: InputDecoration(
+                              labelText: 'Quantity',
+                              errorText: _quantityError,
+                              border: const OutlineInputBorder(),
+                            ),
+                            onChanged: (_) {
+                              if (_quantityError != null) {
+                                setState(() => _quantityError = null);
+                              }
+                            },
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: DropdownButtonFormField<String>(
+                            key: const Key('new-item-unit'),
+                            value: _unit,
+                            decoration: const InputDecoration(
+                              labelText: 'Unit',
+                              border: OutlineInputBorder(),
+                            ),
+                            items: const [
+                              DropdownMenuItem(
+                                value: 'count',
+                                child: Text('Count'),
+                              ),
+                              DropdownMenuItem(
+                                value: 'kg',
+                                child: Text('kg'),
+                              ),
+                              DropdownMenuItem(value: 'g', child: Text('g')),
+                              DropdownMenuItem(value: 'L', child: Text('L')),
+                            ],
+                            onChanged: (value) {
+                              if (value != null) setState(() => _unit = value);
+                            },
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 14),
                     TextField(
-                      key: const Key('new-item-quantity'),
-                      controller: _quantityController,
-                      textCapitalization: TextCapitalization.none,
-                      decoration: const InputDecoration(
-                        labelText: 'Quantity',
-                        hintText: 'e.g. 1kg or 500g',
-                        border: OutlineInputBorder(),
+                      key: const Key('new-item-expected-price'),
+                      controller: _expectedPriceController,
+                      keyboardType:
+                          const TextInputType.numberWithOptions(decimal: true),
+                      decoration: InputDecoration(
+                        labelText: 'Expected price',
+                        prefixText: '₹ ',
+                        errorText: _priceError,
+                        border: const OutlineInputBorder(),
                       ),
+                      onChanged: (_) {
+                        if (_priceError != null) {
+                          setState(() => _priceError = null);
+                        }
+                      },
                     ),
                   ],
                 ),

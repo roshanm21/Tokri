@@ -50,7 +50,13 @@ void main() {
       find.byKey(const Key('create-list-name')),
       'Grocery',
     );
-    await _addItem(tester, 'Milk');
+    await _addItem(
+      tester,
+      'Milk',
+      quantity: '2',
+      unit: 'L',
+      expectedPrice: '500',
+    );
     await _addItem(tester, 'Bread');
 
     await tester.pump();
@@ -74,19 +80,42 @@ void main() {
     expect(find.text('Milk'), findsOneWidget);
     expect(find.text('Bread'), findsOneWidget);
 
-    await tester.tap(find.text('Brought'));
+    await tester.tap(find.text('Milk'));
     await tester.pumpAndSettle();
     await tester.enterText(
-      find.byKey(const Key('shopping-price-input')),
+      find.byKey(const Key('shopping-quantity-input')),
+      '3',
+    );
+    await tester.enterText(
+      find.byKey(const Key('shopping-expected-price-input')),
+      '550',
+    );
+    await tester.enterText(
+      find.byKey(const Key('shopping-final-price-input')),
       '540',
     );
     await tester.tap(find.byKey(const Key('save-price-button')));
     await tester.pumpAndSettle();
+    final boughtMilk =
+        repository.allItems.singleWhere((item) => item.name == 'Milk');
+    expect(boughtMilk.expectedPrice, 550);
+    expect(boughtMilk.price, 540);
+    expect(boughtMilk.quantity, 3);
+    expect(boughtMilk.unit, 'L');
 
     expect(find.text('Bread'), findsOneWidget);
-    await tester.tap(find.text('Skip'));
+    final bread = repository.allItems.singleWhere((item) => item.name == 'Bread');
+    final breadDismissible = find.byKey(ValueKey(bread.id));
+    expect(
+      tester.widget<Dismissible>(breadDismissible).direction,
+      DismissDirection.startToEnd,
+    );
+    await tester.drag(breadDismissible, const Offset(500, 0));
     await tester.pumpAndSettle();
     expect(find.text('All done!'), findsOneWidget);
+    expect(find.text('Skipped'), findsOneWidget);
+    expect(find.byKey(Key('skipped-item-${bread.id}')), findsOneWidget);
+    expect(find.text('Skip'), findsNothing);
 
     await tester.pageBack();
     await tester.pumpAndSettle();
@@ -101,6 +130,44 @@ void main() {
     expect(find.text('Milk'), findsOneWidget);
     expect(find.text('Bread'), findsOneWidget);
     expect(find.text('₹540'), findsOneWidget);
+    expect(find.text('Qty: 3 L'), findsOneWidget);
+
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('new-list-button')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('create-list-name')),
+      'Restock',
+    );
+    await tester.tap(find.byKey(const Key('write-list-button')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('new-item-name')), 'Mil');
+    await tester.pump();
+    expect(find.byKey(const Key('previous-item-suggestion')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('previous-item-suggestion')));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<TextField>(find.byKey(const Key('new-item-name')))
+          .controller!
+          .text,
+      'Milk',
+    );
+    expect(
+      tester
+          .widget<TextField>(find.byKey(const Key('new-item-expected-price')))
+          .controller!
+          .text,
+      '540.0',
+    );
+    expect(
+      tester
+          .widget<TextField>(find.byKey(const Key('new-item-quantity')))
+          .controller!
+          .text,
+      '3',
+    );
   });
 
   testWidgets('home button asks before discarding an unfinished list',
@@ -129,10 +196,29 @@ void main() {
   });
 }
 
-Future<void> _addItem(WidgetTester tester, String name) async {
+Future<void> _addItem(
+  WidgetTester tester,
+  String name, {
+  String quantity = '1',
+  String unit = 'count',
+  String? expectedPrice,
+}) async {
   await tester.tap(find.byKey(const Key('write-list-button')));
   await tester.pumpAndSettle();
   await tester.enterText(find.byKey(const Key('new-item-name')), name);
+  await tester.enterText(find.byKey(const Key('new-item-quantity')), quantity);
+  if (unit != 'count') {
+    await tester.tap(find.byKey(const Key('new-item-unit')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(unit));
+    await tester.pumpAndSettle();
+  }
+  if (expectedPrice != null) {
+    await tester.enterText(
+      find.byKey(const Key('new-item-expected-price')),
+      expectedPrice,
+    );
+  }
   tester.view.viewInsets = const FakeViewPadding(bottom: 280);
   await tester.pumpAndSettle();
   final addButton = find.byKey(const Key('add-item-button'));

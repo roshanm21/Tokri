@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../data/list_repository.dart';
 import '../data/models/list_item.dart';
+import '../utils/formatters.dart';
+import '../utils/quantity.dart';
 import '../widgets/dashed_border.dart';
 
 class ShoppingScreen extends StatelessWidget {
@@ -15,12 +17,19 @@ class ShoppingScreen extends StatelessWidget {
   final String listId;
 
   Future<void> _enterPrice(BuildContext context, ListItem item) async {
-    final price = await showDialog<double>(
+    final purchase = await showDialog<_PurchaseDetails>(
       context: context,
-      builder: (dialogContext) => _PriceDialog(itemName: item.name),
+      builder: (dialogContext) => _PurchaseDialog(item: item),
     );
-    if (price == null || !context.mounted) return;
-    await repository.markItemBought(item.id, price);
+    if (purchase == null || !context.mounted) return;
+    await repository.markItemBought(
+      item.id,
+      purchase.finalPrice,
+      expectedPrice: purchase.expectedPrice,
+      clearExpectedPrice: purchase.expectedPrice == null,
+      quantity: purchase.quantity,
+      unit: purchase.unit,
+    );
   }
 
   @override
@@ -127,10 +136,15 @@ class ShoppingScreen extends StatelessWidget {
                                               .textTheme
                                               .titleMedium,
                                         ),
-                                        if (item.quantity.isNotEmpty)
-                                          Text('Qty: ${item.quantity}'),
+                                        Text(
+                                          'Qty: ${formatQuantity(item.quantity, item.unit)}',
+                                        ),
                                         if (item.description.isNotEmpty)
                                           Text(item.description),
+                                        if (item.expectedPrice != null)
+                                          Text(
+                                            'Expected: ${formatRupees(item.expectedPrice!)}',
+                                          ),
                                       ],
                                     ),
                                   ),
@@ -171,8 +185,10 @@ class _PendingItemCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final details = [
-      if (item.quantity.isNotEmpty) 'Qty: ${item.quantity}',
+      'Qty: ${formatQuantity(item.quantity, item.unit)}',
       if (item.description.isNotEmpty) item.description,
+      if (item.expectedPrice != null)
+        'Expected: ${formatRupees(item.expectedPrice!)}',
     ].join(' · ');
 
     return Card(
@@ -211,52 +227,176 @@ class _AllDoneBanner extends StatelessWidget {
   }
 }
 
-class _PriceDialog extends StatefulWidget {
-  const _PriceDialog({required this.itemName});
+class _PurchaseDetails {
+  const _PurchaseDetails({
+    required this.quantity,
+    required this.unit,
+    required this.finalPrice,
+    this.expectedPrice,
+  });
 
-  final String itemName;
-
-  @override
-  State<_PriceDialog> createState() => _PriceDialogState();
+  final double quantity;
+  final String unit;
+  final double? expectedPrice;
+  final double finalPrice;
 }
 
-class _PriceDialogState extends State<_PriceDialog> {
-  final TextEditingController _controller = TextEditingController();
-  String? _errorText;
+class _PurchaseDialog extends StatefulWidget {
+  const _PurchaseDialog({required this.item});
+
+  final ListItem item;
+
+  @override
+  State<_PurchaseDialog> createState() => _PurchaseDialogState();
+}
+
+class _PurchaseDialogState extends State<_PurchaseDialog> {
+  late final TextEditingController _quantityController =
+      TextEditingController(text: formatQuantity(widget.item.quantity, 'count'));
+  late final TextEditingController _expectedPriceController =
+      TextEditingController(
+        text: widget.item.expectedPrice?.toString() ?? '',
+      );
+  late final TextEditingController _finalPriceController =
+      TextEditingController(text: widget.item.expectedPrice?.toString() ?? '');
+  late String _unit = widget.item.unit;
+  String? _quantityError;
+  String? _expectedPriceError;
+  String? _finalPriceError;
 
   @override
   void dispose() {
-    _controller.dispose();
+    _quantityController.dispose();
+    _expectedPriceController.dispose();
+    _finalPriceController.dispose();
     super.dispose();
   }
 
   void _save() {
-    final price = double.tryParse(_controller.text.trim());
-    if (price == null || !price.isFinite || price < 0) {
-      setState(() => _errorText = 'Enter a valid non-negative price');
+    final quantity = double.tryParse(_quantityController.text.trim());
+    final expectedText = _expectedPriceController.text.trim();
+    final expectedPrice =
+        expectedText.isEmpty ? null : double.tryParse(expectedText);
+    final finalPrice = double.tryParse(_finalPriceController.text.trim());
+
+    final quantityError = quantity == null ||
+            !quantity.isFinite ||
+            quantity <= 0
+        ? 'Enter a quantity greater than zero'
+        : null;
+    final expectedPriceError = expectedText.isNotEmpty &&
+            (expectedPrice == null ||
+                !expectedPrice.isFinite ||
+                expectedPrice < 0)
+        ? 'Enter a valid expected price'
+        : null;
+    final finalPriceError = finalPrice == null ||
+            !finalPrice.isFinite ||
+            finalPrice < 0
+        ? 'Enter the final price'
+        : null;
+    if (quantityError != null ||
+        expectedPriceError != null ||
+        finalPriceError != null) {
+      setState(() {
+        _quantityError = quantityError;
+        _expectedPriceError = expectedPriceError;
+        _finalPriceError = finalPriceError;
+      });
       return;
     }
-    Navigator.of(context).pop(price);
+    Navigator.of(context).pop(
+      _PurchaseDetails(
+        quantity: quantity!,
+        unit: _unit,
+        expectedPrice: expectedPrice,
+        finalPrice: finalPrice!,
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: Text('Price for ${widget.itemName}'),
-      content: TextField(
-        key: const Key('shopping-price-input'),
-        controller: _controller,
-        autofocus: true,
-        keyboardType: const TextInputType.numberWithOptions(decimal: true),
-        decoration: InputDecoration(
-          labelText: 'Price',
-          prefixText: '₹ ',
-          errorText: _errorText,
-        ),
-        onChanged: (_) {
-          if (_errorText != null) setState(() => _errorText = null);
-        },
-        onSubmitted: (_) => _save(),
+      scrollable: true,
+      title: Text('Bought ${widget.item.name}'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: TextField(
+                  key: const Key('shopping-quantity-input'),
+                  controller: _quantityController,
+                  keyboardType:
+                      const TextInputType.numberWithOptions(decimal: true),
+                  decoration: InputDecoration(
+                    labelText: 'Quantity',
+                    errorText: _quantityError,
+                  ),
+                  onChanged: (_) {
+                    if (_quantityError != null) {
+                      setState(() => _quantityError = null);
+                    }
+                  },
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: DropdownButtonFormField<String>(
+                  key: const Key('shopping-unit-dropdown'),
+                  value: _unit,
+                  decoration: const InputDecoration(labelText: 'Unit'),
+                  items: const [
+                    DropdownMenuItem(value: 'count', child: Text('Count')),
+                    DropdownMenuItem(value: 'kg', child: Text('kg')),
+                    DropdownMenuItem(value: 'g', child: Text('g')),
+                    DropdownMenuItem(value: 'L', child: Text('L')),
+                  ],
+                  onChanged: (value) {
+                    if (value != null) setState(() => _unit = value);
+                  },
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            key: const Key('shopping-expected-price-input'),
+            controller: _expectedPriceController,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: InputDecoration(
+              labelText: 'Expected price',
+              prefixText: '₹ ',
+              errorText: _expectedPriceError,
+            ),
+            onChanged: (_) {
+              if (_expectedPriceError != null) {
+                setState(() => _expectedPriceError = null);
+              }
+            },
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            key: const Key('shopping-final-price-input'),
+            controller: _finalPriceController,
+            autofocus: true,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: InputDecoration(
+              labelText: 'Final price',
+              prefixText: '₹ ',
+              errorText: _finalPriceError,
+            ),
+            onChanged: (_) {
+              if (_finalPriceError != null) {
+                setState(() => _finalPriceError = null);
+              }
+            },
+            onSubmitted: (_) => _save(),
+          ),
+        ],
       ),
       actions: [
         TextButton(

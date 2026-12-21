@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../data/list_repository.dart';
 import '../data/models/list_item.dart';
 import '../utils/formatters.dart';
+import '../utils/quantity.dart';
 
 class SummaryScreen extends StatelessWidget {
   const SummaryScreen({
@@ -121,7 +122,12 @@ class _SummarySection extends StatelessWidget {
                       : Icons.remove_circle_outline,
                 ),
                 title: Text(item.name),
-                subtitle: item.quantity.isEmpty ? null : Text(item.quantity),
+                subtitle: Text(
+                  [
+                    'Qty: ${formatQuantity(item.quantity, item.unit)}',
+                    if (item.description.isNotEmpty) item.description,
+                  ].join(' · '),
+                ),
                 trailing: trailing == null ? null : Text(trailing!(item)),
               ),
             ),

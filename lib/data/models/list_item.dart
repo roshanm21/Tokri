@@ -7,7 +7,9 @@ class ListItem {
     required this.name,
     required this.status,
     this.description = '',
-    this.quantity = '1',
+    this.quantity = 1,
+    this.unit = 'count',
+    this.expectedPrice,
     this.price,
     this.boughtAt,
   });
@@ -16,7 +18,9 @@ class ListItem {
   final String listId;
   final String name;
   final String description;
-  final String quantity;
+  final double quantity;
+  final String unit;
+  final double? expectedPrice;
   final double? price;
   final ItemStatus status;
   final DateTime? boughtAt;
@@ -24,11 +28,14 @@ class ListItem {
   ListItem copyWith({
     String? name,
     String? description,
-    String? quantity,
+    double? quantity,
+    String? unit,
+    double? expectedPrice,
     double? price,
     ItemStatus? status,
     DateTime? boughtAt,
     bool clearBoughtAt = false,
+    bool clearExpectedPrice = false,
   }) {
     return ListItem(
       id: id,
@@ -36,6 +43,9 @@ class ListItem {
       name: name ?? this.name,
       description: description ?? this.description,
       quantity: quantity ?? this.quantity,
+      unit: unit ?? this.unit,
+      expectedPrice:
+          clearExpectedPrice ? null : expectedPrice ?? this.expectedPrice,
       price: price ?? this.price,
       status: status ?? this.status,
       boughtAt: clearBoughtAt ? null : boughtAt ?? this.boughtAt,
