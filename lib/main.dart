@@ -1,14 +1,40 @@
-import 'package:expense_tracker/tokri_material_page.dart';
-import 'package:flutter/cupertino.dart';
+import 'package:flutter/material.dart';
+import 'package:hive_flutter/hive_flutter.dart';
+import 'package:intl/date_symbol_data_local.dart';
 
-void main() {
-  runApp(const MyApp());
+import 'data/hive_adapters.dart';
+import 'data/list_repository.dart';
+import 'data/models/list_item.dart';
+import 'data/models/shopping_list.dart';
+import 'screens/home_screen.dart';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await initializeDateFormatting('en_IN');
+  await Hive.initFlutter();
+  if (!Hive.isAdapterRegistered(0)) {
+    Hive.registerAdapter(ShoppingListAdapter());
+  }
+  if (!Hive.isAdapterRegistered(1)) {
+    Hive.registerAdapter(ListItemAdapter());
+  }
+
+  final listsBox = await Hive.openBox<ShoppingList>('shopping_lists');
+  final itemsBox = await Hive.openBox<ListItem>('list_items');
+  final repository = ListRepository(
+    listsBox: listsBox,
+    itemsBox: itemsBox,
+  );
+  runApp(MyApp(repository: repository));
 }
 
-//Widget
-
 class MyApp extends StatefulWidget {
-  const MyApp({super.key});
+  const MyApp({
+    super.key,
+    required this.repository,
+  });
+
+  final ListRepository repository;
 
   @override
   State<MyApp> createState() => _MyAppState();
@@ -19,39 +45,27 @@ class _MyAppState extends State<MyApp> {
 
   @override
   Widget build(BuildContext context) {
-    final textColor =
-        _isDarkMode ? const Color(0xFFF2F2F7) : const Color(0xFF1C1C1E);
-    return CupertinoApp(
+    return MaterialApp(
       debugShowCheckedModeBanner: false,
-      theme: CupertinoThemeData(
-        brightness: _isDarkMode ? Brightness.dark : Brightness.light,
-        primaryColor: const Color(0xFF6857E8),
-        textTheme: CupertinoTextThemeData(
-          textStyle: TextStyle(
-            color: textColor,
-            fontSize: 17,
-          ),
-          navTitleTextStyle: TextStyle(
-            inherit: false,
-            color: textColor,
-            fontFamily: 'CupertinoSystemText',
-            fontSize: 20,
-            fontWeight: FontWeight.w700,
-            letterSpacing: -0.41,
-          ),
-          tabLabelTextStyle: const TextStyle(
-            fontSize: 12,
-            fontWeight: FontWeight.w600,
-          ),
+      theme: ThemeData(
+        useMaterial3: true,
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: const Color(0xFF2E7D32),
+          brightness: Brightness.light,
         ),
       ),
-      home: TokriHomepage(
+      darkTheme: ThemeData(
+        useMaterial3: true,
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: const Color(0xFF2E7D32),
+          brightness: Brightness.dark,
+        ),
+      ),
+      themeMode: _isDarkMode ? ThemeMode.dark : ThemeMode.light,
+      home: HomeScreen(
+        repository: widget.repository,
         isDarkMode: _isDarkMode,
-        onDarkModeChanged: (value) {
-          setState(() {
-            _isDarkMode = value;
-          });
-        },
+        onDarkModeChanged: (value) => setState(() => _isDarkMode = value),
       ),
     );
   }

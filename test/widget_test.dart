@@ -1,143 +1,150 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
+import 'dart:io';
 
-import 'package:flutter/cupertino.dart';
-import 'package:flutter_test/flutter_test.dart';
-
+import 'package:expense_tracker/data/hive_adapters.dart';
+import 'package:expense_tracker/data/list_repository.dart';
+import 'package:expense_tracker/data/models/list_item.dart';
+import 'package:expense_tracker/data/models/shopping_list.dart';
 import 'package:expense_tracker/main.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:hive_flutter/hive_flutter.dart';
+import 'package:intl/date_symbol_data_local.dart';
 
 void main() {
-  testWidgets('adds and completes a task', (WidgetTester tester) async {
-    await tester.pumpWidget(const MyApp());
+  late Directory testDirectory;
+  late ListRepository repository;
 
-    expect(find.text('Welcome to Tokri'), findsOneWidget);
-    expect(
-      tester.getCenter(find.byKey(const Key('expenses-tab-icon'))).dx,
-      lessThan(
-        tester.getCenter(find.byKey(const Key('account-tab-icon'))).dx,
-      ),
+  setUp(() async {
+    await initializeDateFormatting('en_IN');
+    testDirectory = await Directory.systemTemp.createTemp('tokri_test_');
+    Hive.init(testDirectory.path);
+    if (!Hive.isAdapterRegistered(0)) {
+      Hive.registerAdapter(ShoppingListAdapter());
+    }
+    if (!Hive.isAdapterRegistered(1)) {
+      Hive.registerAdapter(ListItemAdapter());
+    }
+    repository = ListRepository(
+      listsBox: await Hive.openBox<ShoppingList>('shopping_lists'),
+      itemsBox: await Hive.openBox<ListItem>('list_items'),
     );
-    await tester.tap(find.byKey(const Key('tokri-tab-icon')));
-    await tester.pumpAndSettle();
-
-    expect(find.text('No items yet'), findsOneWidget);
-    expect(find.text('0 of 0 completed'), findsOneWidget);
-
-    await tester.tap(find.byKey(const Key('open-add-item-button')));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Write a list'), findsNWidgets(2));
-    final sheetTitle = find.text('Write a list').last;
-    final sheetTopBeforeKeyboard = tester.getTopLeft(sheetTitle).dy;
-    tester.view.viewInsets = const FakeViewPadding(bottom: 280);
-    await tester.pumpAndSettle();
-    expect(
-      tester.getTopLeft(sheetTitle).dy,
-      lessThan(sheetTopBeforeKeyboard),
-    );
-    tester.view.resetViewInsets();
-    await tester.pumpAndSettle();
-
-    final nameField = tester.widget<CupertinoTextField>(
-      find.byKey(const Key('store-item-name-input')),
-    );
-    final resolvedInputColor = CupertinoDynamicColor.resolve(
-      nameField.style!.color!,
-      tester.element(find.byKey(const Key('store-item-name-input'))),
-    );
-    expect(resolvedInputColor.computeLuminance(), lessThan(0.5));
-    final descriptionField = tester.widget<CupertinoTextField>(
-      find.byKey(const Key('store-item-description-input')),
-    );
-    expect(descriptionField.minLines, 2);
-    expect(descriptionField.maxLines, 2);
-    expect(descriptionField.textAlignVertical, TextAlignVertical.top);
-    await tester.enterText(
-      find.byKey(const Key('store-item-name-input')),
-      'Apples',
-    );
-    await tester.enterText(
-      find.byKey(const Key('store-item-description-input')),
-      'Green apples',
-    );
-    await tester.enterText(
-      find.byKey(const Key('store-item-quantity-input')),
-      '1kg',
-    );
-    await tester.enterText(
-      find.byKey(const Key('store-item-price-input')),
-      '2.50',
-    );
-    await tester.tap(find.byKey(const Key('save-store-item-button')));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Apples'), findsOneWidget);
-    expect(find.text('Green apples'), findsOneWidget);
-    expect(find.text('Qty: 1kg'), findsOneWidget);
-    expect(find.text('Price: 2.50'), findsOneWidget);
-    expect(find.text('0 of 1 completed'), findsOneWidget);
-
-    await tester.tap(find.byKey(const ValueKey('complete-Apples')));
-    await tester.pumpAndSettle();
-
-    expect(find.text('1 of 1 completed'), findsOneWidget);
-    expect(find.text('Completed'), findsOneWidget);
-
-    await tester.drag(find.byType(Dismissible), const Offset(-500, 0));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Not found'), findsOneWidget);
-    expect(find.text('Apples'), findsOneWidget);
-
-    await tester.tap(find.byKey(const ValueKey('complete-Apples')));
-    await tester.pumpAndSettle();
-    expect(find.text('Brought'), findsOneWidget);
-    expect(find.text('1 of 1 completed'), findsOneWidget);
-
-    await tester.drag(find.byType(Dismissible), const Offset(-500, 0));
-    await tester.pumpAndSettle();
-    expect(find.text('Not found'), findsOneWidget);
-
-    await tester.drag(find.byType(Dismissible), const Offset(-500, 0));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Apples'), findsNothing);
-    expect(find.text('No items yet'), findsOneWidget);
-    expect(find.text('0 of 0 completed'), findsOneWidget);
-
-    await tester.tap(find.byKey(const Key('account-tab-icon')));
-    await tester.pumpAndSettle();
-    expect(find.text('Manage your account'), findsOneWidget);
-    await tester.tap(find.byKey(const Key('settings-item')));
-    await tester.pumpAndSettle();
-    expect(find.text('Settings'), findsOneWidget);
-    final darkModeSwitch = find.byKey(const Key('dark-mode-switch'));
-    expect(tester.widget<CupertinoSwitch>(darkModeSwitch).value, isFalse);
-    final modeLabel = find.text('Dark mode');
-    final lightTextColor = CupertinoDynamicColor.resolve(
-      tester.widget<Text>(modeLabel).style!.color!,
-      tester.element(modeLabel),
-    );
-    expect(lightTextColor.computeLuminance(), lessThan(0.5));
-    await tester.tap(darkModeSwitch);
-    await tester.pumpAndSettle();
-    expect(tester.widget<CupertinoSwitch>(darkModeSwitch).value, isTrue);
-    expect(find.text('On'), findsOneWidget);
-    final darkTextColor = CupertinoDynamicColor.resolve(
-      tester.widget<Text>(modeLabel).style!.color!,
-      tester.element(modeLabel),
-    );
-    expect(darkTextColor.computeLuminance(), greaterThan(0.5));
-    await tester.tap(darkModeSwitch);
-    await tester.pumpAndSettle();
-    expect(tester.widget<CupertinoSwitch>(darkModeSwitch).value, isFalse);
-
-    await tester.tap(find.byKey(const Key('expenses-tab-icon')));
-    await tester.pumpAndSettle();
-    expect(find.text('Expense tracking'), findsOneWidget);
   });
+
+  tearDown(() async {
+    repository.dispose();
+    await Hive.close();
+    await testDirectory.delete(recursive: true);
+  });
+
+  testWidgets('creates a list, records purchases and updates Home',
+      (tester) async {
+    await tester.pumpWidget(MyApp(repository: repository));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Your tokri is empty'), findsOneWidget);
+    expect(find.textContaining('Spent today:'), findsNothing);
+    await tester.tap(find.text('Create your first list'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+      find.byKey(const Key('create-list-name')),
+      'Grocery',
+    );
+    await _addItem(tester, 'Milk');
+    await _addItem(tester, 'Bread');
+
+    await tester.pump();
+    expect(
+      tester
+          .widget<FilledButton>(find.byKey(const Key('save-list-button')))
+          .onPressed,
+      isNotNull,
+    );
+    await tester.tap(find.byKey(const Key('save-list-button')));
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 100)),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Grocery'), findsOneWidget);
+    expect(find.text('2 of 2 left'), findsOneWidget);
+
+    await tester.tap(find.text('Start shopping'));
+    await tester.pumpAndSettle();
+    expect(find.text('Milk'), findsOneWidget);
+    expect(find.text('Bread'), findsOneWidget);
+
+    await tester.tap(find.text('Brought'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('shopping-price-input')),
+      '540',
+    );
+    await tester.tap(find.byKey(const Key('save-price-button')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Bread'), findsOneWidget);
+    await tester.tap(find.text('Skip'));
+    await tester.pumpAndSettle();
+    expect(find.text('All done!'), findsOneWidget);
+
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('COMPLETED'), findsOneWidget);
+    expect(find.textContaining('Spent today: ₹540'), findsOneWidget);
+
+    await tester.tap(find.text('Grocery'));
+    await tester.pumpAndSettle();
+    expect(find.text('Total spent'), findsOneWidget);
+    expect(find.text('Bought items'), findsOneWidget);
+    expect(find.text('Skipped items'), findsOneWidget);
+    expect(find.text('Milk'), findsOneWidget);
+    expect(find.text('Bread'), findsOneWidget);
+    expect(find.text('₹540'), findsOneWidget);
+  });
+
+  testWidgets('home button asks before discarding an unfinished list',
+      (tester) async {
+    await tester.pumpWidget(MyApp(repository: repository));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Create your first list'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('create-list-name')),
+      'Weekend shop',
+    );
+    await tester.tap(find.byKey(const Key('home-button')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Discard this list?'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(find.text('Create List'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('home-button')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Discard'));
+    await tester.pumpAndSettle();
+    expect(find.text('Your tokri is empty'), findsOneWidget);
+  });
+}
+
+Future<void> _addItem(WidgetTester tester, String name) async {
+  await tester.tap(find.byKey(const Key('write-list-button')));
+  await tester.pumpAndSettle();
+  await tester.enterText(find.byKey(const Key('new-item-name')), name);
+  tester.view.viewInsets = const FakeViewPadding(bottom: 280);
+  await tester.pumpAndSettle();
+  final addButton = find.byKey(const Key('add-item-button'));
+  final buttonBottom = tester.getRect(addButton).bottom;
+  final keyboardInset =
+      MediaQuery.of(tester.element(addButton)).viewInsets.bottom;
+  final keyboardTop =
+      tester.view.physicalSize.height / tester.view.devicePixelRatio -
+          keyboardInset;
+  expect(buttonBottom, lessThanOrEqualTo(keyboardTop));
+  await tester.tap(addButton);
+  await tester.pumpAndSettle();
+  tester.view.resetViewInsets();
+  await tester.pumpAndSettle();
 }
