@@ -257,7 +257,7 @@ class _PurchaseDialogState extends State<_PurchaseDialog> {
     text: widget.item.expectedPrice?.toString() ?? '',
   );
   late final TextEditingController _finalPriceController =
-  TextEditingController(
+      TextEditingController(
     text: widget.item.expectedPrice == null
         ? ''
         : (widget.item.expectedPrice! * widget.item.quantity).toString(),
@@ -320,8 +320,7 @@ class _PurchaseDialogState extends State<_PurchaseDialog> {
   void _updateCalculatedFinalPrice() {
     if (_finalPriceEdited) return;
     final quantity = double.tryParse(_quantityController.text.trim());
-    final expectedPrice =
-        double.tryParse(_expectedPriceController.text.trim());
+    final expectedPrice = double.tryParse(_expectedPriceController.text.trim());
     if (quantity == null ||
         !quantity.isFinite ||
         quantity <= 0 ||

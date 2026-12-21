@@ -58,6 +58,7 @@ void main() {
       expectedPrice: '500',
     );
     await _addItem(tester, 'Bread');
+    await _addItem(tester, 'Tea');
 
     await tester.pump();
     expect(
@@ -73,12 +74,13 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Grocery'), findsOneWidget);
-    expect(find.text('2 of 2 left'), findsOneWidget);
+    expect(find.text('3 of 3 left'), findsOneWidget);
 
     await tester.tap(find.text('Start shopping'));
     await tester.pumpAndSettle();
     expect(find.text('Milk'), findsOneWidget);
     expect(find.text('Bread'), findsOneWidget);
+    expect(find.text('Tea'), findsOneWidget);
 
     await tester.tap(find.text('Milk'));
     await tester.pumpAndSettle();
@@ -86,26 +88,44 @@ void main() {
       find.byKey(const Key('shopping-quantity-input')),
       '3',
     );
+    expect(
+      tester
+          .widget<TextField>(
+              find.byKey(const Key('shopping-final-price-input')))
+          .controller!
+          .text,
+      '1500.0',
+    );
     await tester.enterText(
       find.byKey(const Key('shopping-expected-price-input')),
       '550',
     );
+    expect(
+      tester
+          .widget<TextField>(
+              find.byKey(const Key('shopping-final-price-input')))
+          .controller!
+          .text,
+      '1650.0',
+    );
     await tester.enterText(
       find.byKey(const Key('shopping-final-price-input')),
-      '540',
+      '1590',
     );
     await tester.tap(find.byKey(const Key('save-price-button')));
     await tester.pumpAndSettle();
     final boughtMilk =
         repository.allItems.singleWhere((item) => item.name == 'Milk');
     expect(boughtMilk.expectedPrice, 550);
-    expect(boughtMilk.price, 540);
+    expect(boughtMilk.price, 1590);
     expect(boughtMilk.quantity, 3);
     expect(boughtMilk.unit, 'L');
 
     expect(find.text('Bread'), findsOneWidget);
+    expect(find.text('Tea'), findsOneWidget);
     final bread =
         repository.allItems.singleWhere((item) => item.name == 'Bread');
+    final tea = repository.allItems.singleWhere((item) => item.name == 'Tea');
     final breadDismissible = find.byKey(ValueKey(bread.id));
     expect(
       tester.widget<Dismissible>(breadDismissible).direction,
@@ -113,15 +133,46 @@ void main() {
     );
     await tester.drag(breadDismissible, const Offset(500, 0));
     await tester.pumpAndSettle();
-    expect(find.text('All done!'), findsOneWidget);
     expect(find.text('Skipped'), findsOneWidget);
     expect(find.byKey(Key('skipped-item-${bread.id}')), findsOneWidget);
-    expect(find.text('Skip'), findsNothing);
+    await tester.drag(find.byKey(ValueKey(tea.id)), const Offset(500, 0));
+    await tester.pumpAndSettle();
+    expect(find.byKey(Key('skipped-item-${tea.id}')), findsOneWidget);
+    expect(find.text('All done!'), findsOneWidget);
+    expect(find.text('Brought'), findsNothing);
+
+    await tester.tap(find.byKey(Key('mark-bought-${bread.id}')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('shopping-quantity-input')),
+      '2',
+    );
+    await tester.enterText(
+      find.byKey(const Key('shopping-final-price-input')),
+      '60',
+    );
+    await tester.tap(find.byKey(const Key('save-price-button')));
+    await tester.pumpAndSettle();
+    final boughtBread =
+        repository.allItems.singleWhere((item) => item.name == 'Bread');
+    expect(boughtBread.status, ItemStatus.bought);
+    expect(boughtBread.price, 60);
+    expect(boughtBread.quantity, 2);
+    expect(find.byKey(Key('skipped-item-${tea.id}')), findsOneWidget);
 
     await tester.pageBack();
     await tester.pumpAndSettle();
     expect(find.text('COMPLETED'), findsOneWidget);
-    expect(find.textContaining('Spent today: ₹540'), findsOneWidget);
+    expect(find.textContaining('Spent today: ₹1,650'), findsOneWidget);
+
+    await tester.tap(find.text('Expenses'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('spent-today-pie')), findsOneWidget);
+    expect(find.text('Expected/piece ₹550'), findsOneWidget);
+    expect(find.textContaining('Difference -₹60 vs expected'), findsOneWidget);
+    expect(find.text('₹60'), findsOneWidget);
+    await tester.tap(find.text('Home').last);
+    await tester.pumpAndSettle();
 
     await tester.tap(find.text('Grocery'));
     await tester.pumpAndSettle();
@@ -130,8 +181,10 @@ void main() {
     expect(find.text('Skipped items'), findsOneWidget);
     expect(find.text('Milk'), findsOneWidget);
     expect(find.text('Bread'), findsOneWidget);
-    expect(find.text('₹540'), findsOneWidget);
+    expect(find.text('Tea'), findsOneWidget);
+    expect(find.text('₹1,650'), findsOneWidget);
     expect(find.text('Qty: 3 L'), findsOneWidget);
+    expect(find.text('Qty: 2'), findsOneWidget);
 
     await tester.pageBack();
     await tester.pumpAndSettle();
@@ -160,7 +213,7 @@ void main() {
           .widget<TextField>(find.byKey(const Key('new-item-expected-price')))
           .controller!
           .text,
-      '540.0',
+      '530.0',
     );
     expect(
       tester
@@ -169,6 +222,8 @@ void main() {
           .text,
       '3',
     );
+    expect(repository.suggestionsForName('Mi'), isEmpty);
+    expect(repository.suggestionsForName('Mil').first.previousPrice, 530);
   });
 
   testWidgets('home button asks before discarding an unfinished list',

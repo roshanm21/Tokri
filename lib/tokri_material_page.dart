@@ -340,9 +340,9 @@ class _AddItemSheetState extends State<_AddItemSheet> {
                         border: const OutlineInputBorder(),
                       ),
                       onChanged: (value) {
-                        final suggestionChanged = _selectedSuggestionName !=
-                                null &&
-                            value.trim() != _selectedSuggestionName;
+                        final suggestionChanged =
+                            _selectedSuggestionName != null &&
+                                value.trim() != _selectedSuggestionName;
                         if (_nameError != null || suggestionChanged) {
                           setState(() {
                             _nameError = null;
