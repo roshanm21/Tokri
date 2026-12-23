@@ -1,3 +1,5 @@
+import 'dart:ffi';
+
 import 'package:flutter/material.dart';
 
 import '../data/list_repository.dart';
@@ -450,31 +452,57 @@ class _ExpensesTab extends StatelessWidget {
                 child: Padding(
                   padding: const EdgeInsets.all(16),
                   child: Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Spent today',
-                              style: Theme.of(context).textTheme.titleMedium,
-                            ),
-                            const SizedBox(height: 6),
-                            Text(
-                              formatRupees(repository.spentToday),
-                              style: Theme.of(context).textTheme.headlineSmall,
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      TinyPieChart(
-                        values: repository.boughtItemsToday
-                            .map((item) => item.price ?? 0)
-                            .toList(),
-                      ),
-                    ],
-                  ),
+  crossAxisAlignment: CrossAxisAlignment.center,
+  children: [
+    Expanded(
+      child: Card(
+        margin: EdgeInsets.zero,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Spent this month',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              const SizedBox(height: 6),
+              Text(
+                formatRupees(repository.spentThisMonth),
+                style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                fontWeight: FontWeight.bold),
+                
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Expected: ${formatRupees(repository.expectedTotalThisMonth)}',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+              Text(
+                'P&L: ${_formatDifference(repository.expectedTotalThisMonth - repository.spentThisMonth)}',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+    const SizedBox(width: 12),
+    TinyPieChart(
+      size: 104,
+      values: [
+        repository.spentThisMonth,
+        repository.savedThisMonth,
+        (repository.expectedTotalThisMonth - repository.spentThisMonth)
+            .clamp(0, double.infinity)
+            .toDouble(),
+      ],
+    ),
+  ],
+),
                 ),
               ),
               const SizedBox(height: 20),
@@ -536,7 +564,7 @@ class _ExpenseItemTile extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    item.name,
+                    '${item.quantity} x ${item.name}',
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
                   const SizedBox(height: 2),
@@ -547,17 +575,17 @@ class _ExpenseItemTile extends StatelessWidget {
                   if (expectedPrice != null) ...[
                     const SizedBox(height: 6),
                     Text(
-                      'Current price/piece ${formatRupees(finalPrice/item.quantity)}'
-                      '${previousPrice == null ? '' : ' · Previous/piece ${formatRupees(previousPrice)}'}',
+                      'Current price/piece : ${formatRupees(finalPrice / item.quantity, showDecimals: true)}'
+                      '${previousPrice == null ? '' : ' · Previous/piece ${formatRupees(previousPrice, showDecimals: true)}'}',
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
                     Text(
-                      'Expected total ${formatRupees(expectedTotal!)}'
+                      'Expected total : ${formatRupees(expectedTotal!)}'
                       '${previousTotal == null ? '' : ' · Previous total ${formatRupees(previousTotal)}'}',
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
                     Text(
-                      'Saved ${_formatDifference(expectedTotal - finalPrice)}'
+                      'P&L : ${_formatDifference(expectedTotal - finalPrice)}'
                       '${previousTotal == null ? '' : ' · ${_formatDifference(finalPrice - previousTotal)} vs previous'}',
                       style: Theme.of(context).textTheme.bodySmall,
                     ),

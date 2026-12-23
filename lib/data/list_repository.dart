@@ -134,6 +134,40 @@ class ListRepository extends ChangeNotifier {
         .toList();
   }
 
+double get expectedTotalThisMonth {
+  return boughtItemsThisMonth.fold<double>(0, (total, item) {
+    final actual = item.price ?? 0;
+    final expected = item.expectedPrice == null
+        ? actual
+        : item.expectedPrice! * item.quantity;
+    return total + expected;
+  });
+}
+
+double get savedThisMonth {
+  final diff = expectedTotalThisMonth - spentThisMonth;
+  return diff > 0 ? diff : 0;
+}
+  double get netPnlThisMonth => expectedTotalThisMonth - spentThisMonth;
+  
+List<ListItem> get boughtItemsThisMonth {
+    final now = DateTime.now();
+    return _itemsBox.values
+        .where(
+          (item) =>
+              item.status == ItemStatus.bought &&
+              item.boughtAt != null &&
+              _isSameMonth(item.boughtAt!.toLocal(), now),
+        )
+        .toList();
+  }
+
+  double get spentThisMonth {
+    return boughtItemsThisMonth.fold<double>(
+      0,
+      (total, item) => total + (item.price ?? 0),
+    );
+  }
   List<ShoppingListSummary> get summaries {
     return lists
         .map(
@@ -360,6 +394,9 @@ class ListRepository extends ChangeNotifier {
         first.month == second.month &&
         first.day == second.day;
   }
+  static bool _isSameMonth(DateTime first, DateTime second) {
+    return first.year == second.year && first.month == second.month;
+  }
 
   @override
   void dispose() {
@@ -368,3 +405,4 @@ class ListRepository extends ChangeNotifier {
     super.dispose();
   }
 }
+

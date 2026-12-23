@@ -7,28 +7,30 @@ class TinyPieChart extends StatelessWidget {
   const TinyPieChart({
     super.key,
     required this.values,
+    this.size = 96,
   });
 
   final List<double> values;
+  final double size;
 
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
+    final radius = (size / 2) - 4;
     return Semantics(
-      label: 'Today spending breakdown',
+      label: 'Monthly spending, expected total, and savings breakdown',
       child: SizedBox(
-        key: const Key('spent-today-pie'),
-        width: 40,
-        height: 40,
+        key: const Key('spent-month-pie'),
+        width: size,
+        height: size,
         child: CustomPaint(
           painter: _TinyPiePainter(
             values: values,
-            colors: [
-              colorScheme.primary,
-              colorScheme.secondary,
-              colorScheme.tertiary,
-              colorScheme.error,
-              colorScheme.primaryContainer,
+            radius: radius,
+            colors: const [
+                Color.fromARGB(255, 91, 181, 255),   // Total spent
+                Color.fromARGB(255, 125, 255, 130),  // Saved money
+                Color.fromARGB(255, 25, 152, 0),
             ],
             emptyColor: colorScheme.outlineVariant,
           ),
@@ -41,11 +43,13 @@ class TinyPieChart extends StatelessWidget {
 class _TinyPiePainter extends CustomPainter {
   const _TinyPiePainter({
     required this.values,
+    required this.radius,
     required this.colors,
     required this.emptyColor,
   });
 
   final List<double> values;
+  final double radius;
   final List<Color> colors;
   final Color emptyColor;
 
@@ -53,7 +57,7 @@ class _TinyPiePainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final rect = Rect.fromCircle(
       center: size.center(Offset.zero),
-      radius: 16,
+      radius: radius,
     );
     final positiveValues =
         values.where((value) => value.isFinite && value > 0).toList();
@@ -65,7 +69,7 @@ class _TinyPiePainter extends CustomPainter {
         Paint()
           ..color = emptyColor
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 2,
+          ..strokeWidth = 2.5,
       );
       return;
     }
@@ -87,6 +91,7 @@ class _TinyPiePainter extends CustomPainter {
   @override
   bool shouldRepaint(_TinyPiePainter oldDelegate) {
     return !listEquals(oldDelegate.values, values) ||
+        oldDelegate.radius != radius ||
         !listEquals(oldDelegate.colors, colors) ||
         oldDelegate.emptyColor != emptyColor;
   }
